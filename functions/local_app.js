@@ -100,6 +100,7 @@ function createLocalApp({
   applicantEmulatorOnly = false,
   realPreparationOnly = false,
   realVerificationEnabled = false,
+  realManagementEnabled = false,
   transport = null,
   manager = manageAccount,
   verificationManager = verification,
@@ -295,7 +296,7 @@ function createLocalApp({
   app.get("/health", (req, res) => {
   return res.status(200).json({
     status: "ok",
-    mode: realPreparationOnly ? (realVerificationEnabled ? "real-firebase-verification" : "real-firebase-preparation") : "local",
+    mode: realPreparationOnly ? (realManagementEnabled ? "real-firebase-unified" : realVerificationEnabled ? "real-firebase-verification" : "real-firebase-preparation") : "local",
     accountMutationsEnabled:
       demoPolicy?.accountMutationsEnabled === true,
     jobSoftDeleteEnabled:
@@ -303,10 +304,10 @@ function createLocalApp({
   });
 });
 
-  // The real verification mode never enables unrelated management mutations.
+  // Management is available only in the separately selected unified mode.
   if (realPreparationOnly) {
     app.use((req, res, next) => {
-      if ([API_PATH, JOB_PATH].includes(req.path) || (req.path === VERIFICATION_REVIEW_PATH && !realVerificationEnabled)) {
+      if (([API_PATH, JOB_PATH].includes(req.path) && !realManagementEnabled) || (req.path === VERIFICATION_REVIEW_PATH && !realVerificationEnabled)) {
         return reject(res, 503, 'unavailable', 'Mutations are not activated.');
       }
       next();

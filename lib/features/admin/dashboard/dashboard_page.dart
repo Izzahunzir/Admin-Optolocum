@@ -273,7 +273,9 @@ class DashboardPage extends StatelessWidget {
                               color: _teal,
                             ),
                             title: Text(job.practice),
-                            subtitle: Text('${job.location} | ${job.date}'),
+                            subtitle: Text(
+                              '${job.location} | ${job.date} | ${job.status}',
+                            ),
                             trailing: const Icon(Icons.chevron_right),
                             onTap: () => onNavigate(3),
                           ),
