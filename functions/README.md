@@ -1,5 +1,10 @@
 # Local FYP account management
 
+For the real Firebase HTTPS backend and unified dashboard startup, use the
+root [startup instructions](../README.md#real-firebase-unified-startup).
+The local demo server described below is a separate workflow and is not the
+real Firebase unified server. Live mutation activation requires explicit approval.
+
 The Flutter admin dashboard uses the local Node.js backend for supervised
 Disable/Enable of the explicitly selected Locum and optional Practice Owner.
 See [FYP_DEMO.md](FYP_DEMO.md) for configuration, credentials, gates and limitations.

@@ -80,6 +80,17 @@ test('HTTPS listener validates TLS, origin, authorization and mutation gates', {
   assert.equal(await activeRequest('/api/verification/review'), 401);
   assert.equal(await activeRequest('/api/accounts/manage'), 503);
   assert.equal(await activeRequest('/api/jobs/soft-delete'), 503);
+  const unifiedApp = createLocalApp({ auth, db, verificationManager: { ...verificationManager, createVerificationDocumentHandler: () => () => {} }, documentStore: { put() {} }, realPreparationOnly: true, realVerificationEnabled: true, realManagementEnabled: true, transport: config, demoPolicy: { accountMutationsEnabled: true, jobSoftDeleteEnabled: true } });
+  const unifiedServer = https.createServer(options, unifiedApp);
+  await new Promise(resolve => unifiedServer.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => unifiedServer.close(resolve)));
+  for (const route of ['/api/accounts/manage', '/api/jobs/soft-delete', '/api/verification/review']) {
+    const status = await new Promise((resolve, reject) => {
+      const req = https.request({ host: '127.0.0.1', port: unifiedServer.address().port, servername: 'localhost', ca, path: route, method: 'POST', headers: { host: 'localhost:8787', origin: 'http://localhost:5174', 'content-type': 'application/json' } }, res => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
+      req.on('error', reject); req.end('{}');
+    });
+    assert.equal(status, 401, `${route} must reach authentication`);
+  }
   await assert.rejects(new Promise((resolve, reject) => {
     const req = https.get({ host: '127.0.0.1', port: server.address().port, servername: 'localhost', path: '/health' }, resolve);
     req.on('error', reject);

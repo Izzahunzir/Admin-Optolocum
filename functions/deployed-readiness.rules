@@ -1,0 +1,454 @@
+// Verification cutover candidate for the confirmed no-profile-edit scope.
+// Do not deploy without separate approval and reviewed account access records.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return activeSession() && request.auth.token.get('admin', false) == true;
+    }
+    function activeSession() {
+      let access = get(/databases/$(database)/documents/account_access/$(request.auth.uid));
+      return request.auth != null && access != null
+        && access.data.keys().hasAll(['state', 'validAfter'])
+        && access.data.keys().hasOnly(['state', 'validAfter', 'operation'])
+        && access.data.get('operation', null) == null
+        && access.data.get('state', '') == 'active'
+        && access.data.get('validAfter', -1) is int
+        && access.data.validAfter >= 0 && request.auth.token.get('auth_time', 0) is int
+        && request.auth.token.get('auth_time', 0) > access.data.validAfter;
+    }
+    function verifiedType(type, profileCollection) {
+      let assignment = get(/databases/$(database)/documents/account_management/$(request.auth.uid));
+      let profile = get(/databases/$(database)/documents/$(profileCollection)/$(request.auth.uid));
+      return activeSession() && assignment != null && assignment.data.get('trustedAccountType', '') == type
+        && profile != null && profile.data.get('verificationStatus', '') == 'approved';
+    }
+    match /job_postings/{jobId} {
+      function unchangedDeletion() {
+        return resource.data.status != 'deleted' && request.resource.data.status != 'deleted'
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['deletedAt']);
+      }
+
+	function unchangedVacancyFields() {
+  	 return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+    	 'vacancies',
+    	 'filledVacancies',
+    	 'lastApprovedApplicationId'
+  	 ])
+    	 && (request.resource.data.status == resource.data.status
+      	  || (resource.data.status != 'filled'
+	   && request.resource.data.status != 'filled'));
+	 }
+
+	function validApprovalApplication(applicationId) {
+  	  let appBefore = get(/databases/$(database)/documents/applications/$(applicationId));
+  	  let appAfter = getAfter(/databases/$(database)/documents/applications/$(applicationId));
+
+  	  return appBefore != null
+    	   && appAfter != null
+    	   && appBefore.data.jobId == jobId
+    	   && appBefore.data.clinicOwnerId == request.auth.uid
+    	   && appBefore.data.status == 'pending'
+    	   && appAfter.data.status == 'hired'
+    	   && appAfter.data.diff(appBefore.data).affectedKeys().hasOnly(['status']);
+	 }
+
+	function validVacancyApproval() {
+  	   let before = resource.data;
+  	   let after = request.resource.data;
+
+  	   return before.clinicOwnerId == request.auth.uid
+    	    && before.status == 'available'
+    	    && before.vacancies is int
+    	    && before.vacancies >= 1
+    	    && before.filledVacancies is int
+    	    && before.filledVacancies >= 0
+    	    && before.filledVacancies < before.vacancies
+    	    && after.filledVacancies is int
+    	    && after.filledVacancies == before.filledVacancies + 1
+    	    && after.status == (
+   	      after.filledVacancies == before.vacancies
+        	 ? 'filled' : 'available'
+            )
+    	    && after.lastApprovedApplicationId is string
+    	    && after.lastApprovedApplicationId.matches('^[^/]+$')
+    	    && after.updatedAt == request.time
+    	    && after.diff(before).affectedKeys().hasOnly([
+      	     'filledVacancies',
+      	     'lastApprovedApplicationId',
+      	     'status',
+      	     'updatedAt'
+    	    ])
+    	    && validApprovalApplication(after.lastApprovedApplicationId);
+	 }
+      allow read: if activeSession();
+       allow create: if activeSession()
+        && verifiedType('practice_owner', 'practice_owner_profiles')
+        && request.resource.data.clinicOwnerId == request.auth.uid
+        && request.resource.data.status == 'available'
+        && request.resource.data.vacancies is int
+        && request.resource.data.vacancies >= 1
+        && request.resource.data.filledVacancies is int
+        && request.resource.data.filledVacancies == 0
+        && !request.resource.data.keys().hasAny([
+          'deletedAt', 'lastApprovedApplicationId'
+        ]);
+      allow update: if activeSession()
+  	&& unchangedDeletion()
+  	&& (
+    	  (
+      	   (isAdmin() || (resource.data.clinicOwnerId == request.auth.uid
+        	&& request.resource.data.clinicOwnerId == resource.data.clinicOwnerId))
+      	   && unchangedVacancyFields()
+    	  )
+    	  || validVacancyApproval()
+  	);
+      allow delete: if false;
+    }
+    match /applications/{applicationId} {
+	function hasAvailableVacancy(job) {
+  	  return job.status == 'available'
+    	   && job.vacancies is int
+    	   && job.vacancies >= 1
+    	   && job.filledVacancies is int
+    	   && job.filledVacancies >= 0
+    	   && job.filledVacancies < job.vacancies;
+	}
+
+	function validHiringTransaction() {
+  	  let jobBefore = get(/databases/$(database)/documents/job_postings/$(resource.data.jobId));
+  	  let jobAfter = getAfter(/databases/$(database)/documents/job_postings/$(resource.data.jobId));
+
+  	return jobBefore != null
+    	  && jobAfter != null
+    	  && jobBefore.data.clinicOwnerId == request.auth.uid
+    	  && jobAfter.data.clinicOwnerId == jobBefore.data.clinicOwnerId
+    	  && hasAvailableVacancy(jobBefore.data)
+    	  && jobAfter.data.vacancies == jobBefore.data.vacancies
+    	  && jobAfter.data.filledVacancies is int
+      	  && jobAfter.data.filledVacancies == jobBefore.data.filledVacancies + 1
+    	  && jobAfter.data.lastApprovedApplicationId == applicationId
+    	  && jobAfter.data.status == (
+      	    jobAfter.data.filledVacancies == jobBefore.data.vacancies
+        	? 'filled' : 'available'
+    	  );
+	}
+      allow create: if activeSession()
+        && verifiedType('locum', 'locum_profiles')
+        && request.resource.data.locumId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasOnly([
+          'jobId', 'locumId', 'clinicOwnerId', 'status', 'appliedAt'
+        ])
+        && request.resource.data.jobId is string
+        && request.resource.data.clinicOwnerId is string
+        && applicationId == request.resource.data.jobId + '_' + request.auth.uid
+        && exists(/databases/$(database)/documents/job_postings/$(request.resource.data.jobId))
+        && hasAvailableVacancy(
+  	  get(/databases/$(database)/documents/job_postings/$(request.resource.data.jobId)).data
+	)
+        && get(/databases/$(database)/documents/job_postings/$(request.resource.data.jobId)).data.clinicOwnerId == request.resource.data.clinicOwnerId
+        && request.resource.data.clinicOwnerId != request.auth.uid
+        && request.resource.data.appliedAt == request.time;
+      allow get: if activeSession()
+        && (applicationId.matches('.*_' + request.auth.uid)
+          || (resource != null && resource.data.clinicOwnerId == request.auth.uid));
+      allow list: if activeSession()
+        && (resource.data.locumId == request.auth.uid || resource.data.clinicOwnerId == request.auth.uid);
+      allow update: if activeSession()
+  	&& resource.data.clinicOwnerId == request.auth.uid
+  	&& (
+    	  (resource.data.status == 'pending'
+      	   && request.resource.data.status == 'hired'
+      	   && validHiringTransaction())
+    	 || (resource.data.status == 'pending'
+      	   && request.resource.data.status == 'rejected')
+    	 || (resource.data.status == 'hired'
+      	   && request.resource.data.status == 'completed')
+  	)
+  	&& request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+  	&& exists(/databases/$(database)/documents/job_postings/$(resource.data.jobId))
+  	&& get(/databases/$(database)/documents/job_postings/$(resource.data.jobId)).data.clinicOwnerId == request.auth.uid;
+      allow delete: if false;
+      allow get, list: if isAdmin();
+    }
+
+    // Private messaging: one conversation per existing application.
+    match /conversations/{applicationId} {
+      function participant(data) {
+        return request.auth.uid == data.clinicOwnerId
+          || request.auth.uid == data.locumId;
+      }
+      function applicationData() {
+        return get(/databases/$(database)/documents/applications/$(applicationId)).data;
+      }
+      function validCreation() {
+        let app = applicationData();
+        let d = request.resource.data;
+        let fields = ['applicationId', 'jobId', 'clinicOwnerId', 'locumId',
+          'createdAt', 'lastMessage', 'lastMessageAt', 'lastSenderId',
+          'clinicOwnerLastMessageAt', 'locumLastMessageAt',
+          'clinicOwnerLastReadAt', 'locumLastReadAt'];
+        return participant(app)
+          && app.status in ['pending', 'hired', 'rejected', 'completed']
+          && d.keys().hasAll(fields) && d.keys().hasOnly(fields)
+          && d.applicationId == applicationId
+          && d.jobId == app.jobId
+          && d.clinicOwnerId == app.clinicOwnerId
+          && d.locumId == app.locumId
+          && d.clinicOwnerId != d.locumId
+          && d.createdAt == request.time
+          && d.lastMessage == '' && d.lastSenderId == ''
+          && d.lastMessageAt == null
+          && d.clinicOwnerLastMessageAt == null && d.locumLastMessageAt == null
+          && d.clinicOwnerLastReadAt == null && d.locumLastReadAt == null;
+      }
+      function senderField(data) {
+        return request.auth.uid == data.clinicOwnerId
+          ? 'clinicOwnerLastMessageAt' : 'locumLastMessageAt';
+      }
+      function readField(data) {
+        return request.auth.uid == data.clinicOwnerId
+          ? 'clinicOwnerLastReadAt' : 'locumLastReadAt';
+      }
+      function receivedField(data) {
+        return request.auth.uid == data.clinicOwnerId
+          ? 'locumLastMessageAt' : 'clinicOwnerLastMessageAt';
+      }
+      function linkedNewMessage(id, text) {
+        let path = /databases/$(database)/documents/conversations/$(applicationId)/messages/$(id);
+        let message = getAfter(path).data;
+        return !exists(path)
+          && message.senderId == request.auth.uid
+          && message.text == text && message.sentAt == request.time;
+      }
+      function validSend() {
+        let before = resource.data;
+        let after = request.resource.data;
+        let field = senderField(before);
+        return after.diff(before).affectedKeys().hasOnly([
+            'lastMessage', 'lastMessageAt', 'lastSenderId', 'lastMessageId', field])
+          && after.lastSenderId == request.auth.uid
+          && after.lastMessageAt == request.time
+          && after[field] == request.time
+          && after.lastMessage is string
+          && after.lastMessage.size() > 0 && after.lastMessage.size() <= 2000
+          && after.lastMessageId is string
+          && after.lastMessageId.matches('^[^/]+$')
+          && linkedNewMessage(after.lastMessageId, after.lastMessage);
+      }
+      function validRead() {
+        let before = resource.data;
+        let after = request.resource.data;
+        let field = readField(before);
+        let received = before.get(receivedField(before), null);
+        let previous = before.get(field, null);
+        return after.diff(before).affectedKeys().hasOnly([field])
+          && after[field] is timestamp
+          && received is timestamp && after[field] <= received
+          && (previous == null || after[field] >= previous);
+      }
+      allow get: if activeSession()
+        && ((resource != null && participant(resource.data))
+          || (resource == null && participant(applicationData())));
+      allow list: if activeSession() && participant(resource.data);
+      allow create: if activeSession() && validCreation();
+      allow update: if activeSession() && participant(resource.data)
+        && (validRead() || validSend());
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        function conversationPath() {
+          return /databases/$(database)/documents/conversations/$(applicationId);
+        }
+        function validMessage() {
+          let before = get(conversationPath()).data;
+          let after = getAfter(conversationPath()).data;
+          let d = request.resource.data;
+          return participant(before)
+            && d.keys().hasAll(['senderId', 'text', 'sentAt'])
+            && d.keys().hasOnly(['senderId', 'text', 'sentAt'])
+            && d.senderId == request.auth.uid
+            && d.text is string && d.text.size() > 0 && d.text.size() <= 2000
+            && d.sentAt == request.time
+            && before.get('lastMessageId', '') != messageId
+            && after.lastMessageId == messageId
+            && after.lastMessage == d.text
+            && after.lastSenderId == d.senderId
+            && after.lastMessageAt == request.time
+            && after[senderField(before)] == request.time;
+        }
+        allow get, list: if activeSession()
+          && participant(get(conversationPath()).data);
+        allow create: if activeSession() && validMessage();
+        allow update, delete: if false;
+      }
+    }
+
+    // In-app notifications: optional for legacy clients, validated when written.
+    match /notifications/{notificationId} {
+      function validId(value) {
+        return value is string && value.matches('^[^/]+$');
+      }
+      function validBase(d) {
+        let fields = ['recipientId', 'senderId', 'type', 'applicationId',
+          'jobId', 'text', 'createdAt', 'isRead', 'readAt'];
+        return d.keys().hasAll(fields)
+          && validId(d.recipientId) && validId(d.senderId)
+          && validId(d.applicationId) && validId(d.jobId)
+          && d.senderId == request.auth.uid && d.recipientId != d.senderId
+          && d.createdAt == request.time && d.isRead == false && d.readAt == null;
+      }
+      function validApplicationEvent(d) {
+        let path = /databases/$(database)/documents/applications/$(d.applicationId);
+        let after = getAfter(path).data;
+        return d.keys().hasOnly(['recipientId', 'senderId', 'type',
+            'applicationId', 'jobId', 'text', 'createdAt', 'isRead', 'readAt'])
+          && notificationId == d.type + '_' + d.applicationId
+          && after.jobId == d.jobId
+          && d.applicationId == after.jobId + '_' + after.locumId
+          && ((d.type == 'new_application'
+              && !exists(path) && after.status == 'pending'
+              && after.appliedAt == request.time
+              && d.senderId == after.locumId && d.recipientId == after.clinicOwnerId
+              && d.text == 'A locum has applied for your job posting.')
+            || (d.senderId == after.clinicOwnerId && d.recipientId == after.locumId
+              && validStatusEvent(d, get(path).data, after)));
+      }
+      function validStatusEvent(d, before, after) {
+        return after.diff(before).affectedKeys().hasOnly(['status'])
+          && ((d.type == 'application_approved' && before.status == 'pending'
+              && after.status == 'hired'
+              && d.text == 'Your job application has been approved.')
+            || (d.type == 'application_rejected' && before.status == 'pending'
+              && after.status == 'rejected'
+              && d.text == 'Your job application was not successful.')
+            || (d.type == 'job_completed' && before.status == 'hired'
+              && after.status == 'completed'
+              && d.text == 'Your locum job has been marked as completed.'));
+      }
+      function validMessageEvent(d) {
+        let path = /databases/$(database)/documents/conversations/$(d.applicationId);
+        let before = get(path).data;
+        let after = getAfter(path).data;
+        let messagePath = /databases/$(database)/documents/conversations/$(d.applicationId)/messages/$(d.messageId);
+        let message = getAfter(messagePath).data;
+        return d.keys().hasOnly(['recipientId', 'senderId', 'type',
+            'applicationId', 'jobId', 'text', 'createdAt', 'isRead', 'readAt', 'messageId'])
+          && notificationId == 'new_message_' + d.applicationId + '_' + d.messageId
+          && before.applicationId == d.applicationId && before.jobId == d.jobId
+          && ((d.senderId == before.clinicOwnerId && d.recipientId == before.locumId)
+            || (d.senderId == before.locumId && d.recipientId == before.clinicOwnerId))
+          && !exists(messagePath) && message.senderId == d.senderId
+          && message.sentAt == request.time
+          && after.lastMessageId == d.messageId && after.lastSenderId == d.senderId
+          && after.lastMessageAt == request.time && after.lastMessage == message.text
+          && d.text == 'You have received a new message.';
+      }
+      allow create: if activeSession() && validBase(request.resource.data)
+        && ((request.resource.data.type == 'new_message'
+            && validId(request.resource.data.messageId)
+            && validMessageEvent(request.resource.data))
+          || (request.resource.data.type in ['new_application', 'application_approved',
+              'application_rejected', 'job_completed']
+            && validApplicationEvent(request.resource.data)));
+      allow get, list: if activeSession() && resource.data.recipientId == request.auth.uid;
+      allow update: if activeSession() && resource.data.recipientId == request.auth.uid
+        && resource.data.isRead == false && resource.data.readAt == null
+        && request.resource.data.isRead == true && request.resource.data.readAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead', 'readAt']);
+      allow delete: if false;
+    }
+
+    match /locum_profiles/{locumId} {
+      allow get: if activeSession() && request.auth.uid == locumId;
+      allow list: if false;
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+      allow get, list: if isAdmin();
+    }
+    match /application_applicant_summaries/{applicationId} {
+      function applicationDocument() {
+        return get(/databases/$(database)/documents/applications/$(applicationId));
+      }
+      function jobBelongsToOwner(jobId, ownerId) {
+        let job = get(/databases/$(database)/documents/job_postings/$(jobId));
+        return job != null && job.data.get('clinicOwnerId', '') == ownerId;
+      }
+      function validRelationship(app) {
+        return app.keys().hasAll(['jobId', 'locumId', 'clinicOwnerId'])
+          && app.jobId is string && app.jobId.matches('^[^/]+$')
+          && app.locumId is string && app.locumId.matches('^[^/]+$')
+          && app.clinicOwnerId is string && app.clinicOwnerId.size() > 0
+          && applicationId == app.jobId + '_' + app.locumId
+          && app.locumId != app.clinicOwnerId
+          && jobBelongsToOwner(app.jobId, app.clinicOwnerId);
+      }
+      function validSummary(data) {
+        return data.keys().hasAll(['fullName', 'highestEducation', 'course'])
+          && data.keys().hasOnly(['fullName', 'highestEducation', 'course', 'verificationStatus'])
+          && data.fullName is string && data.highestEducation is string && data.course is string
+          && (!data.keys().hasAny(['verificationStatus'])
+            || (data.verificationStatus is string
+              && data.get('verificationStatus', 'unverified') in ['unverified', 'pending', 'verified']));
+      }
+      function profileText(profile, key) {
+        return profile.get(key, '') is string ? profile.get(key, '') : '';
+      }
+      function matchesOwnProfile() {
+        let profile = get(/databases/$(database)/documents/locum_profiles/$(request.auth.uid));
+        return profile != null
+          && request.resource.data.fullName == profileText(profile.data, 'fullName')
+          && request.resource.data.highestEducation == profileText(profile.data, 'highestEducation')
+          && request.resource.data.course == profileText(profile.data, 'course')
+          && (!request.resource.data.keys().hasAny(['verificationStatus'])
+            || request.resource.data.verificationStatus == summaryStatus(profile.data));
+      }
+      function summaryStatus(profile) {
+        return profile.get('verificationStatus', 'unverified') == 'approved' ? 'verified'
+          : profile.get('verificationStatus', 'unverified') == 'pending' ? 'pending' : 'unverified';
+      }
+      function canPublishOwnSummary() {
+        let app = applicationDocument();
+        return app != null && validRelationship(app.data)
+          && app.data.locumId == request.auth.uid
+          && validSummary(request.resource.data) && matchesOwnProfile();
+      }
+      function canReadApplicantSummary() {
+        let app = applicationDocument();
+        return app != null && validRelationship(app.data) && app.data.clinicOwnerId == request.auth.uid;
+      }
+      allow get: if activeSession() && canReadApplicantSummary()
+        && (resource == null || validSummary(resource.data));
+      allow create, update: if activeSession() && canPublishOwnSummary();
+      allow list, delete: if false;
+      allow get, list: if isAdmin();
+    }
+    // Assignment and verification records may only be changed by a trusted
+    // server using the Admin SDK. This fixture is not an IAM policy.
+    match /account_management/{uid} {
+      allow get: if activeSession() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+    match /registration_intents/{document=**} { allow read, write: if false; }
+    match /account_access/{document=**} { allow read, write: if false; }
+    match /verification_upload_drafts/{document=**} { allow read, write: if false; }
+    match /verification_submissions/{uid}/{document=**} {
+      allow read: if activeSession() && (request.auth.uid == uid || isAdmin());
+      allow write: if false;
+    }
+    match /verification_reviews/{uid}/{document=**} {
+      allow read: if activeSession() && (request.auth.uid == uid || isAdmin());
+      allow write: if false;
+    }
+    match /practice_owner_profiles/{ownerId} {
+      allow get: if activeSession() && request.auth.uid == ownerId;
+      allow create: if false;
+      allow get, list: if isAdmin();
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
