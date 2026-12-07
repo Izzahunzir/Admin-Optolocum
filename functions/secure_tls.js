@@ -27,7 +27,7 @@ function parseHttpsConfig(env = process.env, interfaces = os.networkInterfaces()
   return Object.freeze({ bind, host, hosts: [`${host}:${PORT}`], origins, allowNative: env.OPT_HTTPS_ALLOW_NATIVE === 'true', root: env.OPT_TLS_ROOT, file: env.OPT_TLS_PFX, passphrase: env.OPT_TLS_PASSPHRASE });
 }
 async function loadTls(config) {
-  const root = await validateRoot(config.root, [path.resolve(__dirname, '..', '..')]);
+  const root = await validateRoot(config.root, [path.resolve(__dirname, '..')]);
   for (let current = root; ; current = path.dirname(current)) {
     try { await fs.lstat(path.join(current, '.git')); throw new Error('TLS root is inside a repository.'); }
     catch (e) { if (e.code !== 'ENOENT') throw e; }
