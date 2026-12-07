@@ -50,7 +50,7 @@ async function validateRoot(root, forbiddenRoots) {
   return root;
 }
 async function createLocalDocumentStore({ root, forbiddenRoots = [] }) {
-  root = await validateRoot(root, [path.resolve(__dirname, '..', '..'), ...forbiddenRoots]);
+  root = await validateRoot(root, [path.resolve(__dirname, '..'), ...forbiddenRoots]);
   const keyPath = path.join(root, '.store-key');
   const tempKey = path.join(root, `.key-${randomBytes(24).toString('hex')}`);
   await fs.writeFile(tempKey, randomBytes(32), { flag: 'wx', mode: 0o600 });
