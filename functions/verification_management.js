@@ -359,6 +359,21 @@ async function reviewVerificationSubmission({ auth, db, bucket, documentStore, a
       reviewedAt,
       ...(decision === 'rejected' ? { rejectionReason } : {}),
     });
+    if (decision === 'approved') {
+      const approvalKey = createHash('sha256').update(targetRef.path).digest('hex');
+      const notificationRef = db.collection('notifications').doc(`account_approved_${approvalKey}`);
+      transaction.create(notificationRef, {
+        recipientId: uid,
+        senderId: 'system',
+        type: 'account_approved',
+        applicationId: '',
+        jobId: '',
+        text: 'Your account has been approved 🎉🎉',
+        createdAt: reviewedAt,
+        isRead: false,
+        readAt: null,
+      });
+    }
     transaction.update(targetProfileRef, {
       ...(decision === 'approved' ? Object.fromEntries(VERIFIED_PROFILE_FIELDS[current.accountType].map(key => [key, current.submittedFields[key]])) : {}),
       verificationStatus: decision,

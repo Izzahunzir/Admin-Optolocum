@@ -102,6 +102,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(
+      tester.getSize(find.byType(Table)).width,
+      tester.getSize(find.byType(Card)).width,
+    );
     await tester.tap(find.text('View Details'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Reject'));

@@ -6,12 +6,14 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 if ($Component -eq 'Dashboard') {
-  flutter run -d chrome --web-port=5174 --dart-define=ADMIN_BACKEND_URL=https://localhost:8787 --dart-define=FYP_DEMO_PROJECT=optolocum-f314e --dart-define=FYP_DEMO_MUTATIONS=true --dart-define=FYP_JOB_SOFT_DELETE=true
+  # Leave port 5174 available for the main Optolocum web app on macOS.
+  $dashboardPort = if ($IsMacOS) { 5175 } else { 5174 }
+  flutter run -d chrome --web-port=$dashboardPort --dart-define=ADMIN_BACKEND_URL=https://localhost:8787 --dart-define=FYP_DEMO_PROJECT=optolocum-f314e --dart-define=FYP_DEMO_MUTATIONS=true --dart-define=FYP_JOB_SOFT_DELETE=true
   exit $LASTEXITCODE
 }
 # Use the existing private locations by default; environment overrides remain available.
-if (-not $env:OPT_DOCUMENT_STORE_ROOT) { $env:OPT_DOCUMENT_STORE_ROOT = Join-Path $env:USERPROFILE 'PrivateOptolocumDocuments' }
-if (-not $env:OPT_TLS_ROOT) { $env:OPT_TLS_ROOT = Join-Path $env:USERPROFILE 'PrivateOptolocumTLS' }
+if (-not $env:OPT_DOCUMENT_STORE_ROOT) { $env:OPT_DOCUMENT_STORE_ROOT = Join-Path $HOME 'PrivateOptolocumDocuments' }
+if (-not $env:OPT_TLS_ROOT) { $env:OPT_TLS_ROOT = Join-Path $HOME 'PrivateOptolocumTLS' }
 if (-not $env:OPT_TLS_PFX) { $env:OPT_TLS_PFX = 'server.pfx' }
 foreach ($name in @('OPT_DOCUMENT_STORE_ROOT', 'OPT_TLS_ROOT', 'OPT_TLS_PFX')) {
   if (-not [Environment]::GetEnvironmentVariable($name, 'Process')) { throw "Set $name in this PowerShell session first." }

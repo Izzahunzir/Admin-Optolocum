@@ -142,9 +142,12 @@ test('isolated applicant HTTP workflow and authorization', { timeout: 240000 }, 
     assert.equal((await call('/api/applicant/draft', u.token, payload)).body.data.state, 'submitted');
     results.push({ ...u, requestId, submissionId: created.body.data.submissionId });
   }
+  const approvalInbox = uid => db.collection('notifications').where('recipientId', '==', uid);
+  for (const u of [l, p]) assert.equal((await approvalInbox(u.uid).get()).size, 0);
   const queue = await call('/api/verification/queue', admin.token, {}); assert.equal(queue.status, 200); assert.ok(results.every(x => queue.body.data.items.some(item => item.uid === x.uid)));
   assert.equal((await call('/api/verification/review', admin.token, { uid: l.uid, submissionId: results[0].submissionId, decision: 'approved' })).status, 200);
   assert.equal((await call('/api/verification/review', admin.token, { uid: p.uid, submissionId: results[1].submissionId, decision: 'rejected', rejectionReason: 'Synthetic reason' })).status, 200);
+  assert.equal((await approvalInbox(p.uid).get()).size, 0, 'Rejection sends no approval notification');
   const newId = rid(); const updatedOwner = { ...owner, clinicName: 'New Synthetic Clinic' };
   assert.equal((await call('/api/applicant/draft', p.token, { requestId: newId, accountType: 'practice_owner', submittedFields: updatedOwner })).status, 200);
   assert.equal((await call('/api/applicant/upload/' + newId, p.token, Buffer.from('%PDF-new'), 'application/pdf')).status, 200);
@@ -156,6 +159,22 @@ test('isolated applicant HTTP workflow and authorization', { timeout: 240000 }, 
   const pending = await call('/api/verification/queue', admin.token, {});
   const currentOwner = pending.body.data.items.find(item => item.uid === p.uid);
   assert.equal((await call('/api/verification/review', admin.token, { uid: p.uid, submissionId: currentOwner.submissionId, decision: 'approved' })).status, 200);
+  for (const [u, submissionId] of [[l, results[0].submissionId], [p, currentOwner.submissionId]]) {
+    const snapshot = await approvalInbox(u.uid).get();
+    assert.equal(snapshot.size, 1);
+    const notification = snapshot.docs[0];
+    const { createdAt, ...fields } = notification.data();
+    assert.ok(Number.isFinite(createdAt.toMillis()));
+    assert.deepEqual(fields, {
+      recipientId: u.uid, senderId: 'system', type: 'account_approved',
+      applicationId: '', jobId: '', text: 'Your account has been approved 🎉🎉',
+      isRead: false, readAt: null,
+    });
+    assert.notEqual((await call('/api/verification/review', admin.token, {
+      uid: u.uid, submissionId, decision: 'approved',
+    })).status, 200);
+    assert.deepEqual((await approvalInbox(u.uid).get()).docs.map(doc => doc.id), [notification.id]);
+  }
   for (const [u, type, data] of [[l, 'locum', locum], [p, 'practice_owner', owner]]) {
     const profileName = type === 'locum' ? 'locum_profiles' : 'practice_owner_profiles';
     const before = (await db.collection(profileName).doc(u.uid).get()).data();
@@ -285,8 +304,12 @@ test('isolated applicant HTTP workflow and authorization', { timeout: 240000 }, 
   // Install the main repository candidate only in this disposable emulator.
   const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
   const { doc, getDoc, setDoc, updateDoc, serverTimestamp } = require('firebase/firestore');
-  const rulesPath = path.resolve(__dirname, '../../../Optolocum/optolocum/firebase/local-verification/firestore.candidate.rules');
-  const rules = await fs.readFile(rulesPath, 'utf8');
+  const relativeRules = 'firebase/local-verification/firestore.candidate.rules';
+  const mainRepo = path.resolve(__dirname, '../../../Optolocum');
+  const rules = await fs.readFile(path.join(mainRepo, relativeRules), 'utf8').catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+    return fs.readFile(path.join(mainRepo, 'optolocum', relativeRules), 'utf8');
+  });
   const env = await initializeTestEnvironment({ projectId: 'demo-optolocum-account-management', firestore: { host: '127.0.0.1', port: 18080, rules } });
   t.after(() => env.cleanup());
   const rulesLocum = `rl-${randomUUID()}`, rulesOwner = `ro-${randomUUID()}`;
