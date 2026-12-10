@@ -463,43 +463,88 @@ class _VerificationManagementPageState
   }).toList();
 
   Widget _queueTable(List<VerificationSubmission> items) => Card(
+    margin: EdgeInsets.zero,
+    color: Colors.white,
     elevation: 0,
     clipBehavior: Clip.antiAlias,
     shape: RoundedRectangleBorder(
       side: const BorderSide(color: Color(0xFFDCE6E9)),
       borderRadius: BorderRadius.circular(8),
     ),
-    child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: DataTable(
-        headingRowColor: WidgetStateProperty.all(const Color(0xFFF0F5F6)),
-        columns: const [
-          DataColumn(label: Text('Applicant')),
-          DataColumn(label: Text('Email')),
-          DataColumn(label: Text('Account type')),
-          DataColumn(label: Text('Submitted')),
-          DataColumn(label: Text('Status')),
-          DataColumn(label: Text('')),
-        ],
-        rows: items
-            .map(
-              (item) => DataRow(
-                cells: [
-                  DataCell(Text(item.applicantName)),
-                  DataCell(Text(item.email)),
-                  DataCell(Text(item.accountTypeLabel)),
-                  DataCell(Text(_formatDate(item.submittedAt))),
-                  const DataCell(_PendingLabel()),
-                  DataCell(
-                    TextButton(
-                      onPressed: () => _openSubmission(item),
-                      child: const Text('View Details'),
-                    ),
-                  ),
-                ],
+    child: LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: constraints.maxWidth),
+          child: IntrinsicWidth(
+            child: DataTable(
+              headingRowHeight: 48,
+              dataRowMinHeight: 56,
+              dataRowMaxHeight: 64,
+              horizontalMargin: 20,
+              columnSpacing: 24,
+              headingRowColor: const WidgetStatePropertyAll(Color(0xFFE7F1F4)),
+              headingTextStyle: const TextStyle(
+                color: Color(0xFF285D65),
+                fontWeight: FontWeight.w600,
               ),
-            )
-            .toList(),
+              border: const TableBorder(
+                horizontalInside: BorderSide(color: Color(0xFFDCE6E9)),
+              ),
+              columns: const [
+                DataColumn(
+                  label: Text('Applicant'),
+                  columnWidth: IntrinsicColumnWidth(flex: 2),
+                ),
+                DataColumn(
+                  label: Text('Email'),
+                  columnWidth: IntrinsicColumnWidth(flex: 3),
+                ),
+                DataColumn(
+                  label: Text('Account type'),
+                  columnWidth: IntrinsicColumnWidth(flex: 2),
+                ),
+                DataColumn(
+                  label: Text('Submitted'),
+                  columnWidth: IntrinsicColumnWidth(flex: 1),
+                ),
+                DataColumn(
+                  label: Text('Status'),
+                  columnWidth: IntrinsicColumnWidth(flex: 1),
+                ),
+                DataColumn(
+                  label: Text('Action'),
+                  headingRowAlignment: MainAxisAlignment.end,
+                ),
+              ],
+              rows: items
+                  .map(
+                    (item) => DataRow(
+                      cells: [
+                        DataCell(Text(item.applicantName)),
+                        DataCell(Text(item.email)),
+                        DataCell(Text(item.accountTypeLabel)),
+                        DataCell(Text(_formatDate(item.submittedAt))),
+                        const DataCell(_PendingLabel()),
+                        DataCell(
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: TextButton(
+                              style: TextButton.styleFrom(
+                                foregroundColor: const Color(0xFF285D65),
+                              ),
+                              onPressed: () => _openSubmission(item),
+                              child: const Text('View Details'),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+        ),
       ),
     ),
   );

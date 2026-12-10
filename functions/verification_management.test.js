@@ -277,6 +277,41 @@ test('approval updates review, revision and matching profile while preserving Au
   assert.equal(Object.hasOwn(f.db.docs.get(`verification_reviews/locum-user/revisions/${id}`), 'rejectionReason'), false);
 });
 
+test('approved Locum and Practice Owner each receive one unread notification', async () => {
+  const f = fixture();
+  f.db.docs.set(`verification_submissions/owner-user/revisions/${id}`, submission('owner-user', id, 'practice_owner'));
+  f.addFile('owner-user', id);
+  const notifications = () => [...f.db.docs].filter(([path]) => path.startsWith('notifications/'));
+
+  await assert.rejects(reviewVerificationSubmission({
+    ...f, actor: { ...f.actor, uid: 'non-admin' }, uid: 'locum-user', submissionId: id, decision: 'approved',
+  }), isCode('permission-denied'));
+  assert.equal(notifications().length, 0);
+
+  for (const uid of ['locum-user', 'owner-user']) {
+    const request = { ...f, uid, submissionId: id, decision: 'approved' };
+    const outcomes = await Promise.allSettled([
+      reviewVerificationSubmission(request),
+      reviewVerificationSubmission(request),
+    ]);
+    assert.equal(outcomes.filter(result => result.status === 'fulfilled').length, 1);
+    const recipientEvents = notifications().filter(([, event]) => event.recipientId === uid);
+    assert.equal(recipientEvents.length, 1);
+    const [[path, event]] = recipientEvents;
+    assert.match(path, /^notifications\/account_approved_[a-f0-9]{64}$/);
+    assert.deepEqual(event, {
+      recipientId: uid, senderId: 'system', type: 'account_approved',
+      applicationId: '', jobId: '', text: 'Your account has been approved 🎉🎉',
+      createdAt: f.db.docs.get(`verification_reviews/${uid}/revisions/${id}`).reviewedAt,
+      isRead: false, readAt: null,
+    });
+    f.db.docs.set(path, { ...event, isRead: true, readAt: new Date() });
+    await assert.rejects(reviewVerificationSubmission(request), isCode('failed-precondition'));
+    assert.equal(f.db.docs.get(path).isRead, true);
+  }
+  assert.equal(notifications().length, 2);
+});
+
 test('only the latest submitted revision can be reviewed; newer drafts do not supersede it', async () => {
   const f = fixture();
   const latestId = 'd'.repeat(40);
@@ -327,6 +362,7 @@ test('rejection requires nonblank reason, updates only Practice Owner verificati
   f.db.docs.set(`verification_submissions/owner-user/revisions/${olderId}`, submission('owner-user', olderId, 'practice_owner'));
   const result = await reviewVerificationSubmission({ ...f, uid: 'owner-user', submissionId: olderId, decision: 'rejected', rejectionReason: '  SSM document is not current  ' });
   assert.equal(result.profileCollection, 'practice_owner_profiles');
+  assert.equal([...f.db.docs.keys()].some(path => path.startsWith('notifications/')), false);
   assert.equal(f.db.docs.get('practice_owner_profiles/owner-user').verificationStatus, 'rejected');
   assert.equal(f.db.docs.get(`verification_submissions/owner-user/revisions/${olderId}`).verificationStatus, 'rejected');
   assert.equal(f.users.get('owner-user').disabled, false);
