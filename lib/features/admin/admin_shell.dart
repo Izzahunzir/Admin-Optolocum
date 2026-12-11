@@ -200,30 +200,31 @@ class _AdminShellState extends State<AdminShell> {
                             ),
                           ),
                         ),
-                        SizedBox(
-                          width: wide ? 270 : 140,
-                          height: 36,
-                          child: TextField(
-                            controller: _search,
-                            onChanged: (value) => setState(() {
-                              _query = value.toLowerCase();
-                            }),
-                            decoration: InputDecoration(
-                              hintText: 'Search',
-                              hintStyle: const TextStyle(fontSize: 12),
-                              suffixIcon: const Icon(Icons.search, size: 18),
-                              filled: true,
-                              fillColor: Colors.white,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 15,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(24),
-                                borderSide: BorderSide.none,
+                        if (_selected != 0)
+                          SizedBox(
+                            width: wide ? 270 : 140,
+                            height: 36,
+                            child: TextField(
+                              controller: _search,
+                              onChanged: (value) => setState(() {
+                                _query = value.toLowerCase();
+                              }),
+                              decoration: InputDecoration(
+                                hintText: 'Search',
+                                hintStyle: const TextStyle(fontSize: 12),
+                                suffixIcon: const Icon(Icons.search, size: 18),
+                                filled: true,
+                                fillColor: Colors.white,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 15,
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(24),
+                                  borderSide: BorderSide.none,
+                                ),
                               ),
                             ),
                           ),
-                        ),
                       ],
                     ),
                   ),
