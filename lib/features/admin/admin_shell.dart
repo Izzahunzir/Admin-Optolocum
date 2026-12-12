@@ -200,7 +200,7 @@ class _AdminShellState extends State<AdminShell> {
                             ),
                           ),
                         ),
-                        if (_selected != 0)
+                        if (_selected != 0 && _selected != 4)
                           SizedBox(
                             width: wide ? 270 : 140,
                             height: 36,
