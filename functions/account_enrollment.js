@@ -13,9 +13,13 @@ function validate(data) {
       typeof data.email !== 'string' || data.email.length > 254 || data.email !== data.email.trim().toLowerCase() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email) ||
       typeof data.password !== 'string' || data.password.length < 8 || data.password.length > 128 ||
       !['locum', 'practice_owner'].includes(data.accountType)) fail('invalid-argument', 'Invalid enrollment request.');
-  const keys = data.accountType === 'locum' ? ['fullName'] : ['fullName', 'phoneNumber', 'role'];
+  // Older locum clients and pending retries may only supply fullName.
+  const keys = data.accountType === 'practice_owner'
+    ? ['fullName', 'phoneNumber', 'role']
+    : exact(data.profile, ['fullName']) ? ['fullName'] : ['fullName', 'phoneNumber'];
   if (!exact(data.profile, keys) || keys.some(k => typeof data.profile[k] !== 'string' || !data.profile[k].trim() || data.profile[k] !== data.profile[k].trim() || data.profile[k].length > 200)) fail('invalid-argument', 'Invalid profile.');
-  if (data.accountType === 'practice_owner' && (!['HR', 'Manager', 'Optical Owner'].includes(data.profile.role) || !/^\+?[0-9]{7,15}$/.test(data.profile.phoneNumber.replace(/[\s()-]/g, '')))) fail('invalid-argument', 'Invalid profile.');
+  if (data.accountType === 'practice_owner' && !['HR', 'Manager', 'Optical Owner'].includes(data.profile.role)) fail('invalid-argument', 'Invalid profile.');
+  if (keys.includes('phoneNumber') && !/^\+?[0-9]{7,15}$/.test(data.profile.phoneNumber.replace(/[\s()-]/g, ''))) fail('invalid-argument', 'Invalid profile.');
 }
 async function enroll({ auth, db, data }) {
   validate(data);

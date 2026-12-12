@@ -11,7 +11,7 @@ The emulator-only local API accepts `POST /api/enrollment` with JSON:
   "email": "synthetic@example.invalid",
   "password": "<registration password>",
   "accountType": "locum",
-  "profile": { "fullName": "Synthetic Person" }
+  "profile": { "fullName": "Synthetic Person", "phoneNumber": "0123456789" }
 }
 ```
 
