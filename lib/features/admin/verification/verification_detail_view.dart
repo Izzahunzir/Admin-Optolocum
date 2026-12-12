@@ -42,7 +42,7 @@ class VerificationDetailView extends StatelessWidget {
   final VoidCallback onRetryHistory;
   final ValueChanged<VerificationSubmission> onSelectRevision;
   final VoidCallback onApprove;
-  final ValueChanged<String> onReject;
+  final VoidCallback onReject;
 
   @override
   Widget build(BuildContext context) {
@@ -135,6 +135,15 @@ class VerificationDetailView extends StatelessWidget {
                       ),
                     ),
                 ],
+                if (submission.isPending && !historyComplete)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: Text(
+                      historyHasMore
+                          ? 'Load more history to confirm which submission can be reviewed.'
+                          : 'The latest submission could not be confirmed. Reopen the submission to try again.',
+                    ),
+                  ),
                 if (historyComplete &&
                     submission.state == 'submitted' &&
                     !isLatestSubmitted) ...[
@@ -200,9 +209,7 @@ class VerificationDetailView extends StatelessWidget {
                       label: const Text('Approve'),
                     ),
                     FilledButton.icon(
-                      onPressed: eligible
-                          ? () => _showRejectDialog(context)
-                          : null,
+                      onPressed: eligible ? onReject : null,
                       icon: const Icon(Icons.cancel_outlined),
                       label: const Text('Reject'),
                       style: FilledButton.styleFrom(
@@ -284,21 +291,6 @@ class VerificationDetailView extends StatelessWidget {
       },
     );
   }
-
-Future<void> _showRejectDialog(BuildContext context) async {
-  final reason = await showDialog<String>(
-    context: context,
-    builder: (_) => _RejectVerificationDialog(
-      applicantName: submission.applicantName,
-      accountTypeLabel: submission.accountTypeLabel,
-    ),
-  );
-
-  if (!context.mounted || reason == null) return;
-
-  onReject(reason);
-}
-  
 
   String _statusLabel(VerificationSubmission item) {
     if (item.state == 'draft') return 'Draft';
@@ -409,81 +401,212 @@ class _StatusChip extends StatelessWidget {
   }
 }
 
-class _RejectVerificationDialog extends StatefulWidget {
-  const _RejectVerificationDialog({
-    required this.applicantName,
-    required this.accountTypeLabel,
+class ReviewConfirmation extends StatefulWidget {
+  const ReviewConfirmation({
+    super.key,
+    required this.submission,
+    required this.approving,
+    required this.onCancel,
+    required this.onConfirm,
   });
 
-  final String applicantName;
-  final String accountTypeLabel;
+  final VerificationSubmission submission;
+  final bool approving;
+  final VoidCallback onCancel;
+  final ValueChanged<String?> onConfirm;
 
   @override
-  State<_RejectVerificationDialog> createState() =>
-      _RejectVerificationDialogState();
+  State<ReviewConfirmation> createState() => _ReviewConfirmationState();
 }
 
-class _RejectVerificationDialogState
-    extends State<_RejectVerificationDialog> {
-  final _controller = TextEditingController();
-  final _formKey = GlobalKey<FormState>();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+class _ReviewConfirmationState extends State<ReviewConfirmation> {
+  final _form = GlobalKey<FormState>();
+  String? _reason;
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Reject verification'),
-      content: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${widget.applicantName} · ${widget.accountTypeLabel}',
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _controller,
-              autofocus: true,
-              maxLength: 1000,
-              maxLines: 4,
-              decoration: const InputDecoration(
-                labelText: 'Rejection reason',
-                border: OutlineInputBorder(),
+    final item = widget.submission;
+    final action = widget.approving ? 'Approve' : 'Reject';
+    final accent = widget.approving
+        ? const Color(0xFF146B49)
+        : const Color(0xFFAD303B);
+    final symbol = widget.approving
+        ? Icons.check_circle_outline_rounded
+        : Icons.cancel_outlined;
+    const ink = Color(0xFF193944);
+    const muted = Color(0xFF516773);
+    const border = Color(0xFFDCE6E9);
+    final buttonShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(10),
+    );
+
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Card(
+          margin: const EdgeInsets.symmetric(vertical: 20),
+          color: Colors.white,
+          elevation: 2,
+          shadowColor: const Color(0x33193944),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: const BorderSide(color: border),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Form(
+              key: _form,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: CircleAvatar(
+                      radius: 27,
+                      backgroundColor: widget.approving
+                          ? const Color(0xFFE5F6EE)
+                          : const Color(0xFFFDECEE),
+                      child: Icon(symbol, color: accent, size: 32),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    '$action verification?',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      color: ink,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3F8FA),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          item.accountType == 'locum'
+                              ? Icons.person_outline_rounded
+                              : Icons.storefront_outlined,
+                          color: const Color(0xFF3D7789),
+                          size: 28,
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.accountTypeLabel,
+                                style: const TextStyle(
+                                  color: muted,
+                                  fontWeight: FontWeight.w500,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                item.applicantName,
+                                style: const TextStyle(
+                                  color: ink,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 16,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                item.email,
+                                style: const TextStyle(color: muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  if (widget.approving)
+                    const Text(
+                      'Approval changes the verification status only. It does not enable or disable the account.',
+                      style: TextStyle(color: muted, height: 1.5),
+                    )
+                  else
+                    TextFormField(
+                      autofocus: true,
+                      maxLength: 1000,
+                      maxLines: 4,
+                      cursorColor: accent,
+                      decoration: InputDecoration(
+                        labelText: 'Rejection reason',
+                        hintText: 'Explain what needs to be corrected.',
+                        alignLabelWithHint: true,
+                        floatingLabelStyle: TextStyle(color: accent),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide(color: accent, width: 1.5),
+                        ),
+                      ),
+                      validator: (value) => (value ?? '').trim().isEmpty
+                          ? 'Enter a reason for rejection.'
+                          : null,
+                      onSaved: (value) => _reason = value?.trim(),
+                    ),
+                  const Divider(height: 36, color: border),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: muted,
+                          side: const BorderSide(color: Color(0xFFBCCDD3)),
+                          minimumSize: const Size(100, 46),
+                          shape: buttonShape,
+                        ),
+                        onPressed: widget.onCancel,
+                        child: const Text('Cancel'),
+                      ),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: accent,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(0, 46),
+                          shape: buttonShape,
+                        ),
+                        onPressed: () {
+                          if (!_form.currentState!.validate()) return;
+                          _form.currentState!.save();
+                          widget.onConfirm(_reason);
+                        },
+                        icon: Icon(
+                          widget.approving
+                              ? Icons.check_rounded
+                              : Icons.close_rounded,
+                          size: 20,
+                        ),
+                        label: Text(
+                          widget.approving
+                              ? 'Confirm approval'
+                              : 'Confirm rejection',
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Enter a reason for rejection.';
-                }
-                return null;
-              },
             ),
-          ],
+          ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () {
-            if (_formKey.currentState!.validate()) {
-              Navigator.pop(context, _controller.text.trim());
-            }
-          },
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF9B3F45),
-          ),
-          child: const Text('Reject'),
-        ),
-      ],
     );
   }
 }

@@ -1,7 +1,6 @@
 // ignore_for_file: deprecated_member_use, avoid_web_libraries_in_flutter
 
 import 'dart:typed_data';
-import 'dart:ui_web' as ui_web;
 import 'dart:html' as html;
 
 import 'package:flutter/material.dart';
@@ -37,7 +36,8 @@ class _PdfPreview extends StatefulWidget {
 
 class _PdfPreviewState extends State<_PdfPreview> {
   late String _url;
-  late String _viewType;
+  html.IFrameElement? _frame;
+  bool _interactive = true;
 
   @override
   void initState() {
@@ -49,16 +49,36 @@ class _PdfPreviewState extends State<_PdfPreview> {
     _url = html.Url.createObjectUrlFromBlob(
       html.Blob([widget.bytes], 'application/pdf'),
     );
-    _viewType =
-        'verification-pdf-${identityHashCode(this)}-${DateTime.now().microsecondsSinceEpoch}';
-    ui_web.platformViewRegistry.registerViewFactory(_viewType, (int viewId) {
-      return html.IFrameElement()
-        ..src = _url
-        ..title = 'Private verification document preview'
-        ..style.border = '0'
-        ..style.width = '100%'
-        ..style.height = '100%';
-    });
+    _frame = null;
+  }
+
+  void _configureFrame(Object element) {
+    _frame = element as html.IFrameElement
+      ..src = _url
+      ..title = 'Private verification document preview'
+      ..style.border = '0'
+      ..style.width = '100%'
+      ..style.height = '100%';
+    _updateInteraction();
+  }
+
+  void _updateInteraction() {
+    final frame = _frame;
+    if (frame == null) return;
+    // Browser iframes can intercept clicks through Flutter dialog overlays.
+    frame.style.pointerEvents = _interactive ? 'auto' : 'none';
+    if (_interactive) {
+      frame.attributes.remove('inert');
+    } else {
+      frame.attributes['inert'] = '';
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _interactive = ModalRoute.isCurrentOf(context) ?? true;
+    _updateInteraction();
   }
 
   @override
@@ -77,5 +97,9 @@ class _PdfPreviewState extends State<_PdfPreview> {
   }
 
   @override
-  Widget build(BuildContext context) => HtmlElementView(viewType: _viewType);
+  Widget build(BuildContext context) => HtmlElementView.fromTagName(
+    key: ValueKey(_url),
+    tagName: 'iframe',
+    onElementCreated: _configureFrame,
+  );
 }

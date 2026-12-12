@@ -104,7 +104,8 @@ class VerificationSubmission {
       : accountType == 'locum'
       ? 'Locum'
       : 'Unknown';
-  bool get isPending => verificationStatus == 'pending' && state == 'submitted';
+  bool get isPending =>
+      verificationStatus == 'pending' && state == 'submitted' && review == null;
 
   String _field(String key, {required String fallback}) {
     final value = submittedFields[key];
@@ -158,6 +159,7 @@ class VerificationHistoryPage {
     required this.nextPageToken,
     required this.hasOmittedRecords,
     required this.omittedCount,
+    this.latestSubmittedId,
   });
 
   final List<VerificationSubmission> items;
@@ -165,4 +167,5 @@ class VerificationHistoryPage {
   final String? nextPageToken;
   final bool hasOmittedRecords;
   final int omittedCount;
+  final String? latestSubmittedId;
 }

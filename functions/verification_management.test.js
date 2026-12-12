@@ -256,6 +256,7 @@ test('history safely signals malformed revisions omitted from a page', async () 
   const f = fixture();
   f.db.docs.set(`verification_submissions/locum-user/revisions/${olderId}`, { uid: 'locum-user', submittedAt: new Date(Date.now() - 1000), createdAt: new Date(Date.now() - 1000) });
   const result = await getVerificationSubmission({ ...f, uid: 'locum-user', submissionId: id, historyPageSize: 2 });
+  assert.equal(result.latestSubmittedId, id);
   assert.equal(result.historyHasOmittedRecords, true);
   assert.equal(result.historyOmittedCount, 1);
 });

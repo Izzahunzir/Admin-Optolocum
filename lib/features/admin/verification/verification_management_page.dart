@@ -28,9 +28,21 @@ class _VerificationManagementPageState
   bool _loading = true;
   bool _loadingMore = false;
   bool _historyHasMore = false;
+  String? _serverLatestId;
   bool _historyHasOmitted = false;
   int _historyOmittedCount = 0;
   bool _reviewing = false;
+  int _detailRequest = 0;
+
+  void _backToQueue() {
+    setState(() {
+      _detailRequest++;
+      _selected = null;
+      _loadingMore = false;
+      _error = null;
+    });
+  }
+
   VerificationSubmission? _selected;
 
   @override
@@ -115,8 +127,13 @@ class _VerificationManagementPageState
     String? historyToken,
     bool resetHistory = false,
   }) async {
+    final request = ++_detailRequest;
     setState(() {
       if (resetHistory) {
+        _error = null;
+        _historyError = null;
+        _loadingMore = false;
+        _serverLatestId = null;
         _history = [];
         _historyCursor = null;
         _historyHasMore = false;
@@ -134,9 +151,10 @@ class _VerificationManagementPageState
         submissionId: submission.submissionId,
         historyPageToken: historyToken,
       );
-      if (!mounted) return;
+      if (!mounted || request != _detailRequest) return;
       setState(() {
         _selected = selected;
+        _serverLatestId = historyPage.latestSubmittedId;
         for (final item in historyPage.items) {
           if (!_history.any(
             (existing) => existing.submissionId == item.submissionId,
@@ -154,7 +172,7 @@ class _VerificationManagementPageState
         _loadingMore = false;
       });
     } on VerificationException catch (error) {
-      if (!mounted) return;
+      if (!mounted || request != _detailRequest) return;
       setState(() {
         if (resetHistory) _error = error.message;
         _historyError = error.message;
@@ -162,9 +180,10 @@ class _VerificationManagementPageState
         _loadingMore = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || request != _detailRequest) return;
       setState(() {
         _historyError = 'Submission details could not be loaded.';
+        if (resetHistory) _error = _historyError;
         _loading = false;
         _loadingMore = false;
       });
@@ -174,54 +193,43 @@ class _VerificationManagementPageState
   Future<void> _loadMoreHistory() async {
     final selected = _selected;
     final cursor = _historyCursor;
-    if (selected == null || cursor == null || _loadingMore) return;
+    if (_reviewing || selected == null || cursor == null || _loadingMore) {
+      return;
+    }
     await _loadSubmission(selected, historyToken: cursor);
   }
 
   Future<void> _selectRevision(VerificationSubmission revision) async {
-    if (revision.submissionId == _selected?.submissionId) return;
+    if (_reviewing || revision.submissionId == _selected?.submissionId) return;
     await _openSubmission(revision);
   }
 
-  Future<void> _approve() async {
+  String? _pendingDecision;
+
+  void _beginReview(String decision) {
     final selected = _selected;
     if (selected == null || !_isReviewEligible(selected)) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Approve verification?'),
-        content: Text(
-          'Approve ${selected.applicantName} (${selected.accountTypeLabel})? '
-          'This changes verification status only. It does not enable or disable the account.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Approve'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) await _submitReview(selected, 'approved');
+    setState(() {
+      // Freeze the selection while confirming, even if history is in flight.
+      _detailRequest++;
+      _loadingMore = false;
+      _pendingDecision = decision;
+    });
   }
 
-  Future<void> _reject(String reason) async {
-    final selected = _selected;
-    if (selected == null || !_isReviewEligible(selected)) return;
-    await _submitReview(selected, 'rejected', reason: reason);
-  }
-
-  Future<void> _submitReview(
-    VerificationSubmission submission,
-    String decision, {
-    String? reason,
-  }) async {
-    if (_reviewing) return;
-    setState(() => _reviewing = true);
+  Future<void> _submitReview(String? reason) async {
+    final submission = _selected;
+    final decision = _pendingDecision;
+    if (submission == null ||
+        decision == null ||
+        !_isReviewEligible(submission))
+      return;
+    setState(() {
+      _detailRequest++;
+      _loadingMore = false;
+      _pendingDecision = null;
+      _reviewing = true;
+    });
     try {
       await _service.review(
         uid: submission.uid,
@@ -283,7 +291,6 @@ class _VerificationManagementPageState
   }
 
   bool _isReviewEligible(VerificationSubmission selected) {
-    if (_historyHasMore || _historyHasOmitted) return false;
     final latest = _latestSubmittedId;
     return selected.isPending &&
         latest != null &&
@@ -292,6 +299,11 @@ class _VerificationManagementPageState
   }
 
   String? get _latestSubmittedId {
+    if (_serverLatestId != null) return _serverLatestId;
+    // Older functions only provide history. Require a complete list in that case.
+    if (_historyHasMore || _historyHasOmitted || _historyError != null) {
+      return null;
+    }
     final submitted = _history
         .where((item) => item.state == 'submitted')
         .toList();
@@ -311,7 +323,28 @@ class _VerificationManagementPageState
   Widget build(BuildContext context) {
     final selected = _selected;
     if (selected != null) {
-      if (_loading && _error != null) {
+      // Unmount the browser PDF before showing any confirmation controls.
+      if (_pendingDecision != null) {
+        return ReviewConfirmation(
+          submission: selected,
+          approving: _pendingDecision == 'approved',
+          onCancel: () => setState(() => _pendingDecision = null),
+          onConfirm: _submitReview,
+        );
+      }
+      if (_reviewing) {
+        return const Padding(
+          padding: EdgeInsets.all(32),
+          child: Column(
+            children: [
+              LinearProgressIndicator(),
+              SizedBox(height: 12),
+              Text('Saving review…'),
+            ],
+          ),
+        );
+      }
+      if (_error != null) {
         return _errorPanel(
           _error!,
           () => _loadSubmission(selected, resetHistory: true),
@@ -331,19 +364,16 @@ class _VerificationManagementPageState
         historyHasOmittedRecords: _historyHasOmitted,
         historyError: _historyError,
         historyOmittedCount: _historyOmittedCount,
-        latestSubmittedId: _historyHasMore ? null : _latestSubmittedId,
-        historyComplete: !_historyHasMore && !_historyHasOmitted,
-        isLatestSubmitted:
-            !_historyHasMore &&
-            !_historyHasOmitted &&
-            selected.submissionId == _latestSubmittedId,
+        latestSubmittedId: _latestSubmittedId,
+        historyComplete: _latestSubmittedId != null,
+        isLatestSubmitted: selected.submissionId == _latestSubmittedId,
         reviewing: _reviewing,
-        onBack: () => setState(() => _selected = null),
+        onBack: _backToQueue,
         onLoadMoreHistory: _loadMoreHistory,
         onRetryHistory: _loadMoreHistory,
         onSelectRevision: _selectRevision,
-        onApprove: _approve,
-        onReject: _reject,
+        onApprove: () => _beginReview('approved'),
+        onReject: () => _beginReview('rejected'),
       );
     }
     if (_loading) {
@@ -403,15 +433,17 @@ class _VerificationManagementPageState
                       child: Text('Practice Owner'),
                     ),
                   ],
-                  onChanged: (value) {
-                    setState(() => _accountType = value);
-                    _loadQueue();
-                  },
+                  onChanged: _loadingMore
+                      ? null
+                      : (value) {
+                          setState(() => _accountType = value);
+                          _loadQueue();
+                        },
                 ),
                 const SizedBox(width: 8),
                 IconButton(
                   tooltip: 'Refresh pending submissions',
-                  onPressed: () => _loadQueue(),
+                  onPressed: _loadingMore ? null : () => _loadQueue(),
                   icon: const Icon(Icons.refresh),
                 ),
               ],
@@ -533,7 +565,9 @@ class _VerificationManagementPageState
                               style: TextButton.styleFrom(
                                 foregroundColor: const Color(0xFF285D65),
                               ),
-                              onPressed: () => _openSubmission(item),
+                              onPressed: _loadingMore
+                                  ? null
+                                  : () => _openSubmission(item),
                               child: const Text('View Details'),
                             ),
                           ),
@@ -553,6 +587,12 @@ class _VerificationManagementPageState
     padding: const EdgeInsets.all(40),
     child: Column(
       children: [
+        if (_selected != null)
+          TextButton.icon(
+            onPressed: _reviewing ? null : _backToQueue,
+            icon: const Icon(Icons.arrow_back),
+            label: const Text('Back to submissions'),
+          ),
         const Icon(Icons.cloud_off_outlined, color: Colors.blueGrey, size: 34),
         const SizedBox(height: 8),
         Text(message, textAlign: TextAlign.center),

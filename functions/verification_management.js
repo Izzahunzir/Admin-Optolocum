@@ -187,9 +187,7 @@ async function listPendingVerificationSubmissions({ auth, db, actor, accountType
         // Also hide superseded historical revisions without mutating history.
         const [review, latest] = await Promise.all([
           reviewRef(db, item.uid, item.submissionId).get(),
-          db.collection('verification_submissions').doc(item.uid).collection('revisions')
-            .where('state', '==', 'submitted').orderBy('submittedAt', 'desc')
-            .orderBy(FieldPath.documentId(), 'desc').limit(1).get(),
+          latestSubmittedQuery(db, item.uid).get(),
         ]);
         if (!review.exists && latest.docs[0]?.ref.path === doc.ref.path) entries.push({ item, snapshot: doc });
       }
@@ -210,6 +208,12 @@ async function listPendingVerificationSubmissions({ auth, db, actor, accountType
   };
 }
 
+function latestSubmittedQuery(db, uid) {
+  return db.collection('verification_submissions').doc(uid)
+    .collection('revisions').where('state', '==', 'submitted')
+    .orderBy('submittedAt', 'desc').orderBy(FieldPath.documentId(), 'desc').limit(1);
+}
+
 async function getVerificationSubmission({ auth, db, actor, uid, submissionId, historyPageSize = DEFAULT_HISTORY_PAGE_SIZE, historyPageToken }) {
   await assertCurrentAdmin({ auth, actor });
   if (!validUid(uid) || !validSubmissionId(submissionId)) fail('invalid-argument', 'Invalid submission identity.');
@@ -227,7 +231,10 @@ async function getVerificationSubmission({ auth, db, actor, uid, submissionId, h
     if (!cursor.exists) fail('invalid-argument', 'History page token no longer refers to an available revision.');
     historyQuery = historyQuery.startAfter(cursor);
   }
-  const historySnapshot = await historyQuery.limit(historyPageSize + 1).get();
+  const [historySnapshot, latest] = await Promise.all([
+    historyQuery.limit(historyPageSize + 1).get(),
+    latestSubmittedQuery(db, uid).get(),
+  ]);
   const hasMore = historySnapshot.docs.length > historyPageSize;
   const rawPage = historySnapshot.docs.slice(0, historyPageSize);
   const validItems = rawPage.map(snapshot => ({ snapshot, item: publicSubmission(snapshot, { includeState: true }) }))
@@ -238,6 +245,7 @@ async function getVerificationSubmission({ auth, db, actor, uid, submissionId, h
   const reviewsById = new Map(reviewSnapshots.map(snapshot => [snapshot.id, publicReview(snapshot.exists ? snapshot.data() : null)]));
   const selectedReview = reviewsById.get(submissionId);
   return {
+    latestSubmittedId: latest.docs[0]?.id ?? null,
     submission: { ...selected, ...(selectedReview ? { review: selectedReview } : {}) },
     history: validItems.map(({ item }) => {
       const review = reviewsById.get(item.submissionId);
@@ -323,12 +331,9 @@ async function reviewVerificationSubmission({ auth, db, bucket, documentStore, a
 
   const targetReviewRef = reviewRef(db, uid, submissionId);
   const targetProfileRef = profileRef(db, item.accountType, uid);
-  const latestSubmittedQuery = db.collection('verification_submissions').doc(uid)
-    .collection('revisions').where('state', '==', 'submitted')
-    .orderBy('submittedAt', 'desc').orderBy(FieldPath.documentId(), 'desc').limit(1);
   const result = await db.runTransaction(async transaction => {
     const [submissionSnapshot, existingReview, profileSnapshot, latestSnapshot] = await Promise.all([
-      transaction.get(targetRef), transaction.get(targetReviewRef), transaction.get(targetProfileRef), transaction.get(latestSubmittedQuery),
+      transaction.get(targetRef), transaction.get(targetReviewRef), transaction.get(targetProfileRef), transaction.get(latestSubmittedQuery(db, uid)),
     ]);
     if (!submissionSnapshot.exists) fail('not-found', 'Verification submission not found.');
     if (existingReview.exists) fail('already-exists', 'This verification submission has already been reviewed.');

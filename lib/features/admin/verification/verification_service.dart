@@ -239,7 +239,9 @@ class VerificationService {
 
     final selected = VerificationSubmission.tryParse(raw['submission']);
 
-    if (selected == null) {
+    if (selected == null ||
+        selected.uid != uid ||
+        selected.submissionId != submissionId) {
       throw const VerificationException(
         'failed-precondition',
         'Submission details are missing or malformed.',
@@ -263,6 +265,9 @@ class VerificationService {
       selected,
       VerificationHistoryPage(
         items: parsed,
+        latestSubmittedId: raw['latestSubmittedId'] is String
+            ? raw['latestSubmittedId'] as String
+            : null,
         hasMore: raw['historyHasMore'] == true,
         nextPageToken: raw['historyNextPageToken'] is String
             ? raw['historyNextPageToken'] as String
