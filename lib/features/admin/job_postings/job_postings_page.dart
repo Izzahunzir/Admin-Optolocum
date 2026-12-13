@@ -5,7 +5,7 @@ import '../widgets/paginated_records.dart';
 import 'job_posting.dart';
 import 'job_posting_service.dart';
 
-class JobPostingsPage extends StatelessWidget {
+class JobPostingsPage extends StatefulWidget {
   const JobPostingsPage({
     super.key,
     required this.service,
@@ -15,7 +15,16 @@ class JobPostingsPage extends StatelessWidget {
   final String query;
 
   @override
+  State<JobPostingsPage> createState() => _JobPostingsPageState();
+}
+
+class _JobPostingsPageState extends State<JobPostingsPage> {
+  String filter = 'All';
+
+  @override
   Widget build(BuildContext context) {
+    final service = widget.service;
+    final query = widget.query;
     if (service.loading) {
       return const Padding(
         padding: EdgeInsets.all(48),
@@ -41,8 +50,32 @@ class JobPostingsPage extends StatelessWidget {
               style: TextStyle(fontSize: 12, color: Colors.blueGrey),
             ),
           ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final label in [
+              'All',
+              'Available',
+              'Filled',
+              'Expired',
+              'Deleted',
+            ])
+              ChoiceChip(
+                label: Text(label),
+                selected: filter == label,
+                onSelected: (_) => setState(() => filter = label),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
         PaginatedRecords<JobPosting>(
-          records: service.jobs,
+          key: ValueKey(filter),
+          records: service.jobs
+              .where(
+                (job) => filter == 'All' || job.status == filter.toLowerCase(),
+              )
+              .toList(),
           query: query,
           emptyMessage: service.jobs.isEmpty
               ? 'No job postings available.'

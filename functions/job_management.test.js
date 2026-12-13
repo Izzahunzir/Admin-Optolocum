@@ -6,7 +6,7 @@ const { parseDemoConfig, PROJECT } = require('./demo_config');
 
 function fixture({ jobIds = ['job-a', 'job-b'], initialJobs = {}, policy = parseDemoConfig({ projectId: PROJECT, enableJobSoftDelete: true }) } = {}) {
   const jobs = new Map(jobIds.map(id => [id, initialJobs[id] || {
-    status: 'available', jobDate: new Date(Date.now() + 2 * 86400000), endTime: '23:59',
+    status: 'available', jobDate: new Date(Date.now() + 2 * 86400000), startTime: '09:00', endTime: '23:59',
     title: `Preserve ${id}`, clinicOwnerId: 'synthetic-owner', extra: { nested: true },
   }]));
   const applications = new Map(jobIds.map(id => [`${id}_applicant`, { jobId: id, status: 'pending' }]));
@@ -86,8 +86,8 @@ test('Delete then Undo Delete restores the previous status and preserves applica
 
 test('restore keeps terminal statuses and never makes expired or filled postings available', async () => {
   const f = fixture({ initialJobs: {
-    'job-expired': { status: 'available', jobDate: new Date(Date.now() - 86400000), endTime: '23:59' },
-    'job-filled': { status: 'available', jobDate: new Date(Date.now() + 86400000), endTime: '23:59' },
+    'job-expired': { status: 'available', jobDate: new Date(Date.now() - 86400000), startTime: '09:00', endTime: '23:59' },
+    'job-filled': { status: 'available', jobDate: new Date(Date.now() + 86400000), startTime: '09:00', endTime: '23:59' },
     'job-cancelled': { status: 'cancelled' },
   }, jobIds: ['job-expired', 'job-filled', 'job-cancelled'] });
   f.applications.set('job-filled_hire', { jobId: 'job-filled', status: 'hired' });
@@ -120,4 +120,15 @@ test('status is read-only, disabled gate rejects, and missing jobs cannot be cre
   await assert.rejects(off.run('job-a'), { code: 'failed-precondition' });
   await assert.rejects(f.run('missing'), { code: 'not-found' });
   assert.equal(f.writes, 0);
+});
+
+test('undo during a shift expires the posting at its start', async () => {
+  const f = fixture();
+  const now = Date.parse('2026-12-13T12:00:00+08:00');
+  const extra = { now, actor: { ...f.actor, auth_time: now / 1000 } };
+  f.jobs.get('job-a').jobDate = new Date(now);
+  await f.run('job-a', {}, extra);
+  await f.run('job-a', { action: 'restore', expectedStatus: 'deleted' }, extra);
+  assert.equal(f.jobs.get('job-a').status, 'expired');
+  assert.equal(f.jobs.get('job-a').expiredAt.toMillis(), now - 3 * 3600000);
 });

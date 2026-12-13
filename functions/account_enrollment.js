@@ -12,6 +12,8 @@ function validate(data) {
       typeof data.recoverySecret !== 'string' || !/^[a-f0-9]{64}$/.test(data.recoverySecret) ||
       typeof data.email !== 'string' || data.email.length > 254 || data.email !== data.email.trim().toLowerCase() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email) ||
       typeof data.password !== 'string' || data.password.length < 8 || data.password.length > 128 ||
+      !/[A-Z]/.test(data.password) || !/[a-z]/.test(data.password) ||
+      !/[0-9]/.test(data.password) || !/[\x21-\x2F\x3A-\x40\x5B-\x60\x7B-\x7E]/.test(data.password) ||
       !['locum', 'practice_owner'].includes(data.accountType)) fail('invalid-argument', 'Invalid enrollment request.');
   // Older locum clients and pending retries may only supply fullName.
   const keys = data.accountType === 'practice_owner'

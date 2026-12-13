@@ -16,6 +16,7 @@ class JobPostingService extends ChangeNotifier {
   String? errorMessage;
   bool _disposed = false;
 
+  int get expiredCount => jobs.where((job) => job.status == 'expired').length;
   int get availableCount => jobs.where((job) => job.isAvailable).length;
 
   void _update(VoidCallback update) {

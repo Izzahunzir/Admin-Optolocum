@@ -204,6 +204,18 @@ class DashboardPage extends StatelessWidget {
                               : 'Available postings',
                           style: const TextStyle(fontSize: 12),
                         ),
+                        if (!postings.loading &&
+                            postings.errorMessage == null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            '${postings.expiredCount} expired',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF9A4008),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

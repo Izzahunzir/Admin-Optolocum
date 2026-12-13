@@ -15,6 +15,7 @@ class JobPosting {
     required this.contactNumber,
     required this.status,
     required this.createdAt,
+    this.expiredAt,
   });
 
   final String id,
@@ -26,7 +27,7 @@ class JobPosting {
       payRateUnit,
       contactNumber,
       status;
-  final DateTime? jobDate, createdAt;
+  final DateTime? jobDate, createdAt, expiredAt;
   final double? payRate;
 
   factory JobPosting.fromMap(String id, Map<String, dynamic> data) {
@@ -55,13 +56,31 @@ class JobPosting {
       contactNumber: field('contactNumber'),
       status: field('status'),
       createdAt: timestamp('createdAt'),
+      expiredAt: timestamp('expiredAt'),
     );
   }
 
   bool get isAvailable => status == 'available';
 
-  String get date {
-    final value = jobDate;
+  String get date => _date(jobDate?.toUtc().add(const Duration(hours: 8)));
+
+  String get expiry {
+    final value = expiredAt?.toUtc().add(const Duration(hours: 8));
+    if (value != null) {
+      final time = formatTime(
+        '${value.hour}:${value.minute.toString().padLeft(2, '0')}',
+      );
+      return '${_date(value)} · $time';
+    }
+    if (!['available', 'expired'].contains(status) ||
+        jobDate == null ||
+        formatTime(startTime) == 'Not provided') {
+      return '—';
+    }
+    return '$date · ${formatTime(startTime)}';
+  }
+
+  static String _date(DateTime? value) {
     if (value == null) return 'Not provided';
     const months = [
       'Jan',
@@ -108,6 +127,6 @@ class JobPosting {
   }
 
   String get search =>
-      '$id $practice $role $location $date $timeRange $rate $contactNumber'
+      '$id $practice $role $location $date $timeRange $rate $contactNumber $status $expiry'
           .toLowerCase();
 }
