@@ -21,3 +21,11 @@ role-profile checks, expected state, strict Host/Origin and payload checks remai
 required. Account Delete has no UI and stays blocked in the supervised backend.
 Existing ID tokens may last until expiry; immediate Firestore lockout is not promised.
 No deployment or production rule changes are needed for the local demonstration.
+
+## Job expiry
+
+Run `pwsh ./start-admin.ps1 -Component BackendUnified` from the Admin project root.
+After HTTPS starts, the backend checks open postings immediately and every five minutes.
+Shifts use Malaysia time. Each overdue open posting becomes expired and its owner
+receives one inbox notice. Applications stay in place. The next startup catches up
+after downtime. Read-only mode and the dashboard alone do not run these checks.

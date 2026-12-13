@@ -24,6 +24,15 @@ async function main() {
       realPreparationOnly: true, realVerificationEnabled: config.verificationEnabled, realManagementEnabled: config.managementEnabled, transport, demoPolicy: Object.freeze({ accountMutationsEnabled: config.managementEnabled, jobSoftDeleteEnabled: config.managementEnabled }) });
     const server = require('node:https').createServer(tlsOptions, app);
     server.listen(PORT, transport.bind, () => console.log(`Real Firebase ${config.managementEnabled ? 'unified active' : config.verificationEnabled ? 'verification active' : 'preparation read-only'} HTTPS: ${transport.bind}:${PORT}`));
+    if (config.managementEnabled) {
+      server.once('listening', () => {
+        const stop = require('./job_expiry').startJobExpiry(getFirestore(firebase));
+        server.once('close', stop);
+        const stopCounts = require('./locum_completions').watchCompletions(getFirestore(firebase));
+        server.once('close', stopCounts);
+        console.log('Job expiry checks active on startup and every five minutes.');
+      });
+    }
     server.requestTimeout = 30000; server.headersTimeout = 10000; server.keepAliveTimeout = 5000;
     server.on('error', () => { console.error('Preparation server failed.'); process.exitCode = 1; });
     for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.close(() => process.exit(0)));

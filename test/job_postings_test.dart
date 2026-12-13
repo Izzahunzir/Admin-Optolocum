@@ -97,7 +97,7 @@ void main() {
   });
 
   testWidgets(
-    'job page handles data states and keeps nine columns with Delete disabled',
+    'job page handles data states and shows status and expiry with Delete disabled',
     (tester) async {
       final service = JobPostingService();
       Future<void> render({String query = ''}) => tester.pumpWidget(
@@ -124,13 +124,27 @@ void main() {
       expect(find.textContaining('Showing cached data'), findsOneWidget);
       expect(
         tester.widget<DataTable>(find.byType(DataTable)).columns.length,
-        9,
+        11,
       );
       expect(find.text('Optician'), findsOneWidget);
       expect(
         tester.widget<OutlinedButton>(find.byType(OutlinedButton)).onPressed,
         isNull,
       );
+      service.jobs.add(
+        JobPosting.fromMap('expired-id', {
+          ...fields(),
+          'status': 'expired',
+          'expiredAt': Timestamp.fromDate(DateTime.utc(2026, 11, 7, 1, 5)),
+        }),
+      );
+      await render();
+      expect(service.expiredCount, 1);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Expired'));
+      await tester.pumpAndSettle();
+      expect(find.text('expired-id'), findsOneWidget);
+      expect(find.text('id'), findsNothing);
+      expect(find.text('7 Nov 2026 · 9:05 AM'), findsOneWidget);
       await render(query: 'unknown');
       expect(find.text('No matching records.'), findsOneWidget);
       expect(tester.takeException(), isNull);

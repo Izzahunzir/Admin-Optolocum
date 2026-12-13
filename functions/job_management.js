@@ -3,21 +3,7 @@ const { FieldValue } = require('firebase-admin/firestore');
 const { ManagementError } = require('./management');
 const fail = (code, message) => { throw new ManagementError(code, message); };
 
-function isScheduledEndPast(job, now) {
-  const dateValue = job.jobDate;
-  const date = dateValue instanceof Date ? dateValue : dateValue?.toDate?.();
-  const endTime = typeof job.endTime === 'string' ? /^(\d{1,2}):(\d{2})$/.exec(job.endTime) : null;
-  if (!(date instanceof Date) || !Number.isFinite(date.getTime()) || !endTime ||
-      Number(endTime[1]) > 23 || Number(endTime[2]) > 59) {
-    fail('failed-precondition', 'The posting schedule cannot be verified. It was not restored.');
-  }
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(date);
-  const datePart = Object.fromEntries(parts.map(part => [part.type, part.value]));
-  const cutoff = Date.parse(`${datePart.year}-${datePart.month}-${datePart.day}T${endTime[1].padStart(2, '0')}:${endTime[2]}:00+08:00`);
-  return cutoff <= now;
-}
+const { shiftStart } = require('./job_expiry');
 
 async function manageJob({ auth, db, actor, data, demoPolicy, now = Date.now() }) {
   if (!actor || actor.admin !== true) fail('permission-denied', 'Administrator access required.');
@@ -58,15 +44,23 @@ async function manageJob({ auth, db, actor, data, demoPolicy, now = Date.now() }
       fail('failed-precondition', 'The previous posting status is unavailable. It was not restored.');
     }
     let restoredStatus = previousStatus;
+    let expiredAt;
     if (previousStatus === 'available') {
       const applications = await tx.get(db.collection('applications').where('jobId', '==', data.jobId));
       const hasAcceptedApplication = applications.docs.some(application =>
         ['accepted', 'hired', 'completed'].includes(application.data().status));
       if (hasAcceptedApplication) restoredStatus = 'filled';
-      else if (isScheduledEndPast(snap.data(), now)) restoredStatus = 'expired';
+      else {
+        const start = shiftStart(snap.data());
+        if (!start) fail('failed-precondition', 'The posting schedule cannot be verified. It was not restored.');
+        if (start.toMillis() <= now) {
+          restoredStatus = 'expired';
+          expiredAt = start;
+        }
+      }
     }
-    tx.update(ref, { status: restoredStatus, updatedAt: FieldValue.serverTimestamp() });
+    tx.update(ref, { status: restoredStatus, ...(expiredAt ? { expiredAt } : {}), updatedAt: FieldValue.serverTimestamp() });
     return { status: restoredStatus, mutationsEnabled: true };
   });
 }
-module.exports = { manageJob, isScheduledEndPast };
+module.exports = { manageJob };

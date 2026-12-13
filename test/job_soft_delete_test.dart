@@ -113,9 +113,9 @@ void main() {
     },
   );
   testWidgets(
-    'nine columns, confirmation cancellation, soft delete and history label',
+    'status and expiry columns, confirmation cancellation, soft delete and history label',
     (tester) async {
-      tester.view.physicalSize = const Size(1900, 1000);
+      tester.view.physicalSize = const Size(2300, 1000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -167,7 +167,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester.widget<DataTable>(find.byType(DataTable)).columns.length,
-        9,
+        11,
       );
       await tester.tap(find.widgetWithText(OutlinedButton, 'Delete'));
       await tester.pumpAndSettle();
