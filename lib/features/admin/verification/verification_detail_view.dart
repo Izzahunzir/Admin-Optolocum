@@ -203,15 +203,18 @@ class VerificationDetailView extends StatelessWidget {
                   spacing: 12,
                   runSpacing: 8,
                   children: [
-                    OutlinedButton.icon(
+                    FilledButton.icon(
                       onPressed: eligible ? onApprove : null,
                       icon: const Icon(Icons.check_circle_outline),
                       label: const Text('Approve'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF27734D),
+                      ),
                     ),
                     FilledButton.icon(
                       onPressed: eligible ? onReject : null,
                       icon: const Icon(Icons.cancel_outlined),
-                      label: const Text('Reject'),
+                      label: const Text('Decline'),
                       style: FilledButton.styleFrom(
                         backgroundColor: const Color(0xFF9B3F45),
                       ),
@@ -426,7 +429,7 @@ class _ReviewConfirmationState extends State<ReviewConfirmation> {
   @override
   Widget build(BuildContext context) {
     final item = widget.submission;
-    final action = widget.approving ? 'Approve' : 'Reject';
+    final action = widget.approving ? 'Approve' : 'Decline';
     final accent = widget.approving
         ? const Color(0xFF146B49)
         : const Color(0xFFAD303B);
