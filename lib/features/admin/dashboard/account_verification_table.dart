@@ -106,15 +106,13 @@ class AccountVerificationTable extends StatelessWidget {
                 children: [
                   cell('Status', bold: true),
                   heading('Locums', locums),
-                  heading('Practice Owners', owners),
+                  heading('Clinic Owners', owners),
                 ],
               ),
               row('Verified', a.verified, b.verified),
               row('Pending', a.pending, b.pending),
-              row('Rejected', a.rejected, b.rejected),
+              row('Declined', a.rejected, b.rejected),
               row('Unverified', a.unverified, b.unverified),
-              row('Unknown', a.unknown, b.unknown),
-              row('Other', a.other, b.other),
               row('Total profiles', a.total, b.total, total: true),
             ],
           ),
@@ -135,7 +133,7 @@ class AccountVerificationTable extends StatelessWidget {
                 if (locums.errorMessage != null)
                   'Locums: ${locums.errorMessage}',
                 if (owners.errorMessage != null)
-                  'Practice Owners: ${owners.errorMessage}',
+                  'Clinic Owners: ${owners.errorMessage}',
               ].join('\n'),
               style: const TextStyle(fontSize: 10, color: Colors.blueGrey),
             ),
