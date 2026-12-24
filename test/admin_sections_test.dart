@@ -1,7 +1,7 @@
 import 'package:admin_optolocum/features/admin/locums/locum_profile.dart';
-import 'package:admin_optolocum/features/admin/practice_owners/practice_owner_accounts_page.dart';
-import 'package:admin_optolocum/features/admin/practice_owners/practice_owner_service.dart';
-import 'package:admin_optolocum/features/admin/practice_owners/practice_owner_profile.dart';
+import 'package:admin_optolocum/features/admin/clinic_owners/clinic_owner_accounts_page.dart';
+import 'package:admin_optolocum/features/admin/clinic_owners/clinic_owner_service.dart';
+import 'package:admin_optolocum/features/admin/clinic_owners/clinic_owner_profile.dart';
 import 'package:admin_optolocum/features/admin/widgets/account_table.dart';
 import 'package:admin_optolocum/features/admin/widgets/paginated_records.dart';
 import 'package:flutter/material.dart';
@@ -141,7 +141,7 @@ void main() {
       service.errorMessage = null;
       await render();
       expect(
-        find.text('No practice owner profiles available.'),
+        find.text('No clinic owner profiles available.'),
         findsOneWidget,
       );
       service.accounts = [

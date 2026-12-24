@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import '../auth/admin_login.dart';
 import 'dashboard/dashboard_page.dart';
 import 'dashboard/application_statistics_service.dart';
-import 'practice_owners/practice_owner_accounts_page.dart';
-import 'practice_owners/practice_owner_service.dart';
+import 'clinic_owners/clinic_owner_accounts_page.dart';
+import 'clinic_owners/clinic_owner_service.dart';
 import 'locums/locum_accounts_page.dart';
 import 'locums/locum_service.dart';
 import 'job_postings/job_postings_page.dart';
@@ -16,7 +16,7 @@ const _teal = Color(0xFF3D7789);
 const _background = Color(0xFFF5F7F9);
 const _titles = [
   'Dashboard',
-  'Practice Owner Account',
+  'Clinic Owner Account',
   'Locum Account',
   'Job Posting',
   'Verification',
@@ -277,7 +277,7 @@ class _AdminShellState extends State<AdminShell> {
                           )
                         else if (_selected == 1)
                           const Text(
-                            'Live practice owner profiles · Account actions require administrator confirmation.',
+                            'Live clinic owner profiles · Account actions require administrator confirmation.',
                             style: TextStyle(
                               fontSize: 12,
                               color: Colors.blueGrey,

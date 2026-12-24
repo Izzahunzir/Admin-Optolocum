@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../account_management/managed_account_table.dart';
 import '../widgets/paginated_records.dart';
-import 'practice_owner_profile.dart';
-import 'practice_owner_service.dart';
+import 'clinic_owner_profile.dart';
+import 'clinic_owner_service.dart';
 
 class PracticeOwnerAccountsPage extends StatelessWidget {
   const PracticeOwnerAccountsPage({
@@ -45,7 +45,7 @@ class PracticeOwnerAccountsPage extends StatelessWidget {
           records: service.accounts,
           query: query,
           emptyMessage: service.accounts.isEmpty
-              ? 'No practice owner profiles available.'
+              ? 'No clinic owner profiles available.'
               : 'No matching records.',
           matches: (a, q) => '${a.id} ${a.name} ${a.email} ${a.phone}'
               .toLowerCase()

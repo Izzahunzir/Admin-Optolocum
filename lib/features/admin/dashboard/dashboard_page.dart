@@ -4,7 +4,7 @@ import 'application_statistics_service.dart';
 import 'profile_registration_trend.dart';
 
 import '../locums/locum_service.dart';
-import '../practice_owners/practice_owner_service.dart';
+import '../clinic_owners/clinic_owner_service.dart';
 import '../job_postings/job_posting_service.dart';
 import 'account_verification_table.dart';
 
