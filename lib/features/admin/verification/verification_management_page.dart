@@ -430,7 +430,7 @@ class _VerificationManagementPageState
                     ),
                     DropdownMenuItem<String?>(
                       value: 'practice_owner',
-                      child: Text('Practice Owner'),
+                      child: Text('Clinic Owner'),
                     ),
                   ],
                   onChanged: _loadingMore

@@ -94,9 +94,11 @@ void main() {
         ),
       );
       final table = tester.widget<Table>(find.byType(Table));
-      expect(table.children.length, 8);
+      expect(table.children.length, 6);
+      expect(find.text('Unknown'), findsNothing);
+      expect(find.text('Other'), findsNothing);
       expect(find.text('Locums'), findsOneWidget);
-      expect(find.text('Practice Owners'), findsOneWidget);
+      expect(find.text('Clinic Owners'), findsOneWidget);
       expect(find.text('Total profiles'), findsOneWidget);
       final verified = find.descendant(
         of: find.byType(Table),
@@ -126,20 +128,20 @@ void main() {
         VerificationColumnData(statuses: ['verified']),
       );
       expect(find.text('Loading…'), findsOneWidget);
-      expect(find.text('—'), findsNWidgets(7));
+      expect(find.text('—'), findsNWidgets(5));
       expect(find.text('1'), findsNWidgets(2));
       await render(
         VerificationColumnData(statuses: [], errorMessage: 'Access denied'),
         VerificationColumnData(statuses: []),
       );
       expect(find.textContaining('Access denied'), findsOneWidget);
-      expect(find.text('0'), findsNWidgets(7));
+      expect(find.text('0'), findsNWidgets(5));
       await render(
         VerificationColumnData(statuses: [], fromCache: true),
         VerificationColumnData(statuses: ['pending'], fromCache: true),
       );
       expect(find.text('Cached counts may be incomplete.'), findsOneWidget);
-      expect(find.text('—'), findsNWidgets(7));
+      expect(find.text('—'), findsNWidgets(5));
       expect(tester.takeException(), isNull);
     },
   );

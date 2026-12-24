@@ -38,7 +38,7 @@ class AccountTable extends StatelessWidget {
             cells: [
               DataCell(Text(a.id)),
               if (showRole)
-                DataCell(Text(roleLabel?.call(a) ?? 'Practice owner')),
+                DataCell(Text(roleLabel?.call(a) ?? 'Clinic owner')),
               DataCell(Text(a.name)),
               DataCell(Text(a.email)),
               DataCell(Text(a.phone)),

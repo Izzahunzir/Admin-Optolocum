@@ -171,7 +171,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Sample Optometry Practice'), findsOneWidget);
       expect(find.text('office@example.invalid'), findsOneWidget);
-      expect(find.text('Practice Owner'), findsOneWidget);
+      expect(find.text('Clinic Owner'), findsOneWidget);
       await tester.ensureVisible(find.text('Confirm rejection'));
       await tester.tap(find.text('Confirm rejection'));
       await tester.pumpAndSettle();
@@ -346,14 +346,14 @@ void main() {
     });
 
     test(
-      'uses actual Practice Owner submitted field names and safe fallbacks',
+      'uses actual Clinic Owner submitted field names and safe fallbacks',
       () {
         final item = VerificationSubmission.tryParse(
           _submission(accountType: 'practice_owner', name: 'Vision Clinic'),
         )!;
         expect(item.applicantName, 'Vision Clinic');
         expect(item.email, 'office@example.invalid');
-        expect(item.accountTypeLabel, 'Practice Owner');
+        expect(item.accountTypeLabel, 'Clinic Owner');
         final malformed = VerificationSubmission.tryParse({
           ..._submission(),
           'submittedFields': {'fullName': 42},

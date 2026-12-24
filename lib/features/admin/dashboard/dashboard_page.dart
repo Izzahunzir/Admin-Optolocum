@@ -47,7 +47,7 @@ class DashboardPage extends StatelessWidget {
           2,
         ),
         (
-          'Total Practice Owners',
+          'Total Clinic Owners',
           owners.loading || owners.errorMessage != null
               ? '—'
               : '${owners.accounts.length}',
@@ -317,7 +317,7 @@ class DashboardPage extends StatelessWidget {
                       _quickAction('Manage locum accounts', Icons.person, 2),
                       const SizedBox(height: 10),
                       _quickAction(
-                        'Manage practice owners',
+                        'Manage clinic owners',
                         Icons.medical_services,
                         1,
                       ),

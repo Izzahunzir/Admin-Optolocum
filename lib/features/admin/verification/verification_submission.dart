@@ -93,14 +93,14 @@ class VerificationSubmission {
 
   String get applicantName => _field(
     accountType == 'locum' ? 'fullName' : 'clinicName',
-    fallback: accountType == 'practice_owner' ? 'Practice owner' : 'Locum',
+    fallback: accountType == 'practice_owner' ? 'Clinic owner' : 'Locum',
   );
   String get email => _field(
     accountType == 'locum' ? 'email' : 'companyEmail',
     fallback: 'Not provided',
   );
   String get accountTypeLabel => accountType == 'practice_owner'
-      ? 'Practice Owner'
+      ? 'Clinic Owner'
       : accountType == 'locum'
       ? 'Locum'
       : 'Unknown';

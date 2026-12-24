@@ -92,7 +92,7 @@ void main() {
     },
   );
 
-  test('practice owner mapping tolerates missing fields', () {
+  test('clinic owner mapping tolerates missing fields', () {
     final owner = PracticeOwnerProfile.fromMap('uid', {
       'fullName': ' Owner ',
       'email': 'test@example.com',
@@ -115,7 +115,7 @@ void main() {
   });
 
   testWidgets(
-    'practice owners show loading, errors, empty records and read-only rows',
+    'clinic owners show loading, errors, empty records and read-only rows',
     (tester) async {
       tester.view.physicalSize = const Size(1400, 900);
       tester.view.devicePixelRatio = 1;
