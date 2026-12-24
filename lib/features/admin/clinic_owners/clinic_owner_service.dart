@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
-import 'practice_owner_profile.dart';
+import 'clinic_owner_profile.dart';
 
 class PracticeOwnerService extends ChangeNotifier {
   PracticeOwnerService({this.firestore});
@@ -54,10 +54,10 @@ class PracticeOwnerService extends ChangeNotifier {
               loading = false;
               errorMessage = switch (error) {
                 FirebaseException(code: 'permission-denied') =>
-                  'You do not have permission to view practice owner accounts.',
+                  'You do not have permission to view clinic owner accounts.',
                 FirebaseException(code: 'unavailable') => 'Unable to connect to Firestore. Check your connection and retry.',
                 _ =>
-                  'Unable to load practice owner accounts. Please try again.',
+                  'Unable to load clinic owner accounts. Please try again.',
               };
             });
           },

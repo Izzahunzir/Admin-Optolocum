@@ -1,7 +1,7 @@
 import 'package:admin_optolocum/features/admin/dashboard/profile_creation_trend.dart';
 import 'package:admin_optolocum/features/admin/dashboard/profile_registration_trend.dart';
 import 'package:admin_optolocum/features/admin/locums/locum_profile.dart';
-import 'package:admin_optolocum/features/admin/practice_owners/practice_owner_profile.dart';
+import 'package:admin_optolocum/features/admin/clinic_owners/clinic_owner_profile.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
